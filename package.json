@@ -1,0 +1,17 @@
+{
+  "name": "site-pulse",
+  "version": "1.0.6",
+  "private": false,
+  "description": "Website traffic, Cloudflare GraphQL analytics, visitor origins & multi-platform blog syndication dashboard",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/verify.test.js"
+  },
+  "dependencies": {},
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tekjanson/pocket-cloud-site-pulse.git"
+  }
+}

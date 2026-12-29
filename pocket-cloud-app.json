@@ -1,0 +1,16 @@
+{
+  "name": "site-pulse",
+  "displayName": "Site Pulse",
+  "version": "1.0.6",
+  "description": "Website traffic, Cloudflare GraphQL analytics, visitor origins & multi-platform blog syndication dashboard",
+  "port": 4200,
+  "basePath": "/site-pulse",
+  "routePrefix": "/site-pulse",
+  "healthPath": "/site-pulse/api/health",
+  "entry": "server.js",
+  "sharedLibs": [
+    "event-bus",
+    "app-kit",
+    "ui-kit"
+  ]
+}

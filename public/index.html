@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#050811" />
+  <title>Site Pulse · Pocket Cloud</title>
+  <link rel="stylesheet" href="./shared-ui/tokens.css" />
+  <link rel="stylesheet" href="./shared-ui/motion.css" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="app-bar">
+    <div class="app-bar-inner">
+      <div class="app-brand">
+        <span class="app-badge">SP</span>
+        <div>
+          <div class="brand-title-row">
+            <h1>Site Pulse</h1>
+            <span class="live-pill"><span class="live-dot"></span>Live Origin</span>
+          </div>
+          <p class="app-sub" id="siteSub">example.com · Visitor traffic, origins &amp; multi-platform reach</p>
+        </div>
+      </div>
+
+      <div class="app-controls">
+        <div class="seg-group" role="group" aria-label="Timeframe">
+          <button type="button" class="sp-btn seg-btn" data-range="24h">24h</button>
+          <button type="button" class="sp-btn seg-btn active" data-range="7d">7d</button>
+          <button type="button" class="sp-btn seg-btn" data-range="30d">30d</button>
+        </div>
+        <div class="seg-group" role="group" aria-label="Audience filter">
+          <button type="button" class="sp-btn seg-btn active" data-filter="all">All</button>
+          <button type="button" class="sp-btn seg-btn" data-filter="human">Humans</button>
+          <button type="button" class="sp-btn seg-btn" data-filter="bot">Bots</button>
+        </div>
+        <label class="sr-only" for="zoneSelect">Cloudflare zone</label>
+        <select id="zoneSelect" class="sp-select hidden" aria-label="Cloudflare zone"></select>
+        <button type="button" id="refreshBtn" class="sp-btn">Refresh</button>
+        <button type="button" id="settingsBtn" class="sp-btn">Settings</button>
+        <a class="sp-btn sp-btn-ghost" href="/">Pocket Cloud &nearr;</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <div class="workspace-bar">
+      <div class="sp-tabs" role="tablist" aria-label="Dashboard sections">
+        <button type="button" class="sp-tab active" role="tab" aria-selected="true" data-tab="overview">Overview</button>
+        <button type="button" class="sp-tab" role="tab" aria-selected="false" data-tab="activity">Live Activity</button>
+        <button type="button" class="sp-tab" role="tab" aria-selected="false" data-tab="distribution">Distribution &amp; SEO</button>
+      </div>
+      <span id="cfStateChip" class="sp-pill">Checking Cloudflare&hellip;</span>
+    </div>
+
+    <section id="cfNotice" class="sp-card notice-card hidden" aria-live="polite">
+      <div class="notice-body-wrap">
+        <div class="notice-copy">
+          <strong id="cfNoticeTitle">Cloudflare Edge Analytics Status</strong>
+          <p id="cfNoticeBody" class="muted-text"></p>
+        </div>
+        <div class="notice-actions">
+          <a class="sp-btn" href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener">Open Cloudflare Tokens &nearr;</a>
+          <button type="button" id="cfNoticeSettingsBtn" class="sp-btn sp-btn-primary">Update Token</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="settingsPanel" class="sp-card settings-card hidden" aria-label="Cloudflare & Blog Settings">
+      <div class="card-head">
+        <h2>Cloudflare &amp; Blog Analytics Settings</h2>
+        <button type="button" id="closeSettingsBtn" class="sp-btn">Close</button>
+      </div>
+      <form id="settingsForm" class="settings-grid">
+        <div class="field">
+          <label for="cfTokenInput">Cloudflare API Token (current: <span id="cfTokenMaskLabel">none</span>)</label>
+          <input id="cfTokenInput" class="sp-input" type="password" placeholder="Paste new token (leave blank to keep current)" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="cfZoneInput">Cloudflare Zone ID</label>
+          <input id="cfZoneInput" class="sp-input" type="text" placeholder="e.g. aae37b3f62409720e96276af54eb0a0b" />
+        </div>
+        <div class="field">
+          <label for="siteDomainInput">Primary Site Domain</label>
+          <input id="siteDomainInput" class="sp-input" type="text" placeholder="example.com" />
+        </div>
+        <div class="field">
+          <label for="blogRssInput">Blog RSS URL</label>
+          <input id="blogRssInput" class="sp-input" type="url" placeholder="https://example.com/waymark/public/.../rss.xml" />
+        </div>
+        <div class="settings-actions">
+          <button type="submit" class="sp-btn sp-btn-primary">Save Settings</button>
+          <span class="muted-text">Add <strong>Zone &rarr; Analytics &rarr; Read</strong> on your token to unlock Cloudflare global edge stats.</span>
+        </div>
+      </form>
+    </section>
+
+    <div id="tabOverview" class="tab-panel">
+      <section class="kpi-grid" aria-label="Key metrics">
+        <article class="sp-card kpi-card kpi-sky">
+          <span class="kpi-label">Unique Visitors</span>
+          <strong id="kpiUniques" class="kpi-val">0</strong>
+          <span id="kpiUniquesSub" class="kpi-sub">Origin + Edge</span>
+        </article>
+        <article class="sp-card kpi-card kpi-emerald">
+          <span class="kpi-label">Human Page Views</span>
+          <strong id="kpiViews" class="kpi-val">0</strong>
+          <span id="kpiViewsSub" class="kpi-sub">Excluding assets &amp; bots</span>
+        </article>
+        <article class="sp-card kpi-card kpi-indigo">
+          <span class="kpi-label">Total Requests</span>
+          <strong id="kpiRequests" class="kpi-val">0</strong>
+          <span id="kpiRequestsSub" class="kpi-sub">Origin HTTP</span>
+        </article>
+        <article class="sp-card kpi-card kpi-amber">
+          <span class="kpi-label">Top Country</span>
+          <strong id="kpiCountry" class="kpi-val">&mdash;</strong>
+          <span id="kpiCountrySub" class="kpi-sub">Visitor origin</span>
+        </article>
+        <article class="sp-card kpi-card kpi-purple">
+          <span class="kpi-label">Crawler Hits</span>
+          <strong id="kpiCrawlers" class="kpi-val">0</strong>
+          <span id="kpiCrawlersSub" class="kpi-sub">Search &amp; RSS bots</span>
+        </article>
+        <article class="sp-card kpi-card kpi-teal">
+          <span class="kpi-label">Edge Cache Hit Rate</span>
+          <strong id="kpiCache" class="kpi-val">&mdash;</strong>
+          <span id="kpiCacheSub" class="kpi-sub">Cloudflare cache ratio</span>
+        </article>
+      </section>
+
+      <section class="sp-card chart-card">
+        <div class="card-head">
+          <div>
+            <h2>Traffic Over Time</h2>
+            <p id="chartReadout" class="muted-text">Hover a bar to inspect hourly or daily hits</p>
+          </div>
+          <div class="legend-row">
+            <span class="legend-item"><span class="dot dot-human"></span>Human / Edge Uniques</span>
+            <span class="legend-item"><span class="dot dot-bot"></span>Crawlers / Total Hits</span>
+          </div>
+        </div>
+        <div id="chartWrap" class="chart-wrap"></div>
+      </section>
+
+      <div class="two-col">
+        <section class="sp-card">
+          <div class="card-head">
+            <h2>Where Visitors Come From</h2>
+            <span class="sp-pill" id="referrerCountPill">0 sources</span>
+          </div>
+          <div id="referrersList" class="bar-list"></div>
+        </section>
+
+        <section class="sp-card">
+          <div class="card-head">
+            <h2>Countries &amp; Regions</h2>
+            <span class="sp-pill" id="countryCountPill">0 countries</span>
+          </div>
+          <div id="countriesList" class="bar-list"></div>
+        </section>
+      </div>
+
+      <section class="sp-card" id="blogArticlesCard">
+        <div class="card-head">
+          <div>
+            <h2>Your Published Blog Articles</h2>
+            <p class="muted-text">All published posts from your Waymark blog feed with live reader views &amp; search engine crawls.</p>
+          </div>
+          <span class="sp-pill" id="blogCountPill">0 published</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Article Title</th>
+                <th>Category</th>
+                <th class="num-col">Views</th>
+                <th class="num-col">Crawls</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="blogArticlesBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="two-col">
+        <section class="sp-card">
+          <div class="card-head">
+            <h2>Top Site Pages</h2>
+            <span class="sp-pill" id="pagesCountPill">0 pages</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Page / Article</th>
+                  <th>Type</th>
+                  <th class="num-col">Humans</th>
+                  <th class="num-col">Uniques</th>
+                </tr>
+              </thead>
+              <tbody id="topPagesBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="sp-card">
+          <div class="card-head">
+            <h2>Search Engines &amp; Crawlers Seen</h2>
+            <span class="sp-pill" id="crawlersCountPill">0 crawlers</span>
+          </div>
+          <div id="crawlersList" class="bar-list"></div>
+        </section>
+      </div>
+    </div>
+
+    <div id="tabActivity" class="tab-panel hidden">
+      <section class="sp-card">
+        <div class="card-head">
+          <div>
+            <h2>Recent Visitor &amp; Crawler Activity</h2>
+            <p class="muted-text">Real-time tail from nginx Cloudflare visitor headers (IPs anonymized).</p>
+          </div>
+          <span class="sp-pill" id="recentUpdatedPill">Loading&hellip;</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Page / Article</th>
+                <th>Country</th>
+                <th>Source / Crawler</th>
+                <th>Type</th>
+                <th class="num-col">Status</th>
+              </tr>
+            </thead>
+            <tbody id="recentVisitsBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <div id="tabDistribution" class="tab-panel hidden">
+      <section class="sp-card" id="launchShareCard">
+        <div class="card-head">
+          <div>
+            <h2>Launch &amp; Share Article</h2>
+            <p id="latestPostTitle" class="muted-text">Loading newest published article&hellip;</p>
+          </div>
+          <div class="dist-actions">
+            <label for="launchPostSelect" class="sr-only">Article to promote</label>
+            <select id="launchPostSelect" class="sp-select hidden" aria-label="Select published article to promote"></select>
+            <button type="button" id="copyLaunchKitBtn" class="sp-btn">Copy Launch Kit</button>
+            <button type="button" id="copyLatestPostBtn" class="sp-btn">Copy Article Link</button>
+            <a id="openLatestPostLink" class="sp-btn sp-btn-primary" href="#" target="_blank" rel="noopener">Open Live &nearr;</a>
+          </div>
+        </div>
+        <div id="launchLinksGrid" class="platform-grid"></div>
+      </section>
+
+      <section class="sp-card">
+        <div class="card-head">
+          <div>
+            <h2>Blog Distribution &amp; Discovery Hubs</h2>
+            <p class="muted-text">Broadcast published posts to open search engines &amp; RSS indexers in one click, or connect feed portals.</p>
+          </div>
+          <div class="dist-actions">
+            <button type="button" id="copyRssBtn" class="sp-btn">Copy RSS URL</button>
+            <button type="button" id="pingAllBtn" class="sp-btn sp-btn-primary">Ping All Open Platforms</button>
+          </div>
+        </div>
+        <div id="broadcastResults" class="broadcast-grid"></div>
+        <h3 class="sub-heading">One-Time Directories &amp; Publisher Accounts</h3>
+        <div id="manualPlatformsGrid" class="platform-grid"></div>
+      </section>
+    </div>
+  </main>
+
+  <script src="./shared-ui/dom.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
