@@ -1,7 +1,7 @@
 {
   "name": "site-pulse",
   "displayName": "Site Pulse",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "Website traffic, Cloudflare GraphQL analytics, visitor origins & multi-platform blog syndication dashboard",
   "port": 4200,
   "basePath": "/site-pulse",

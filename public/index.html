@@ -47,11 +47,35 @@
     <div class="workspace-bar">
       <div class="sp-tabs" role="tablist" aria-label="Dashboard sections">
         <button type="button" class="sp-tab active" role="tab" aria-selected="true" data-tab="overview">Overview</button>
+        <button type="button" class="sp-tab" role="tab" aria-selected="false" data-tab="explorer">Deep Explorer</button>
+        <button type="button" class="sp-tab" role="tab" aria-selected="false" data-tab="audience">Audience &amp; Journeys</button>
+        <button type="button" class="sp-tab" role="tab" aria-selected="false" data-tab="health">Health &amp; Security</button>
         <button type="button" class="sp-tab" role="tab" aria-selected="false" data-tab="activity">Live Activity</button>
         <button type="button" class="sp-tab" role="tab" aria-selected="false" data-tab="distribution">Distribution &amp; SEO</button>
       </div>
       <span id="cfStateChip" class="sp-pill">Checking Cloudflare&hellip;</span>
     </div>
+
+    <section class="sp-card filter-bar" aria-label="Cross-filter controls">
+      <div class="filter-controls-row">
+        <div class="filter-search-wrap">
+          <label class="sr-only" for="sliceSearchInput">Filter by path, article, country, or referrer</label>
+          <input id="sliceSearchInput" class="sp-input" type="search" placeholder="Search path, article, referrer, or country…" />
+        </div>
+        <div class="filter-select-wrap">
+          <label class="sr-only" for="ingressSelect">Ingress filter</label>
+          <select id="ingressSelect" class="sp-select" aria-label="Ingress filter">
+            <option value="">All Ingress</option>
+            <option value="domain">Canonical Domain Only</option>
+            <option value="direct-ip">Direct IP / Bypass</option>
+            <option value="spoofed-host">Spoofed / Other Host</option>
+          </select>
+        </div>
+        <button type="button" id="applySearchBtn" class="sp-btn">Filter</button>
+        <button type="button" id="clearSlicesBtn" class="sp-btn sp-btn-ghost hidden">Clear All</button>
+      </div>
+      <div id="activeSlicesRow" class="slice-chips-row hidden" aria-live="polite"></div>
+    </section>
 
     <section id="cfNotice" class="sp-card notice-card hidden" aria-live="polite">
       <div class="notice-body-wrap">
@@ -100,44 +124,67 @@
         <article class="sp-card kpi-card kpi-sky">
           <span class="kpi-label">Unique Visitors</span>
           <strong id="kpiUniques" class="kpi-val">0</strong>
+          <span id="kpiUniquesDelta" class="kpi-delta"></span>
           <span id="kpiUniquesSub" class="kpi-sub">Origin + Edge</span>
         </article>
         <article class="sp-card kpi-card kpi-emerald">
           <span class="kpi-label">Human Page Views</span>
           <strong id="kpiViews" class="kpi-val">0</strong>
+          <span id="kpiViewsDelta" class="kpi-delta"></span>
           <span id="kpiViewsSub" class="kpi-sub">Excluding assets &amp; bots</span>
         </article>
         <article class="sp-card kpi-card kpi-indigo">
           <span class="kpi-label">Total Requests</span>
           <strong id="kpiRequests" class="kpi-val">0</strong>
+          <span id="kpiRequestsDelta" class="kpi-delta"></span>
           <span id="kpiRequestsSub" class="kpi-sub">Origin HTTP</span>
         </article>
         <article class="sp-card kpi-card kpi-amber">
           <span class="kpi-label">Top Country</span>
           <strong id="kpiCountry" class="kpi-val">&mdash;</strong>
+          <span class="kpi-delta muted-text">Click row to filter</span>
           <span id="kpiCountrySub" class="kpi-sub">Visitor origin</span>
         </article>
         <article class="sp-card kpi-card kpi-purple">
           <span class="kpi-label">Crawler Hits</span>
           <strong id="kpiCrawlers" class="kpi-val">0</strong>
+          <span id="kpiCrawlersDelta" class="kpi-delta"></span>
           <span id="kpiCrawlersSub" class="kpi-sub">Search &amp; RSS bots</span>
         </article>
         <article class="sp-card kpi-card kpi-teal">
-          <span class="kpi-label">Edge Cache Hit Rate</span>
+          <span class="kpi-label">Edge Cache / Stream</span>
           <strong id="kpiCache" class="kpi-val">&mdash;</strong>
+          <span class="kpi-delta muted-text">Origin + Edge</span>
           <span id="kpiCacheSub" class="kpi-sub">Cloudflare cache ratio</span>
         </article>
+      </section>
+
+      <section class="sp-card" aria-label="Site Sections">
+        <div class="card-head">
+          <div>
+            <h2>Site Sections</h2>
+            <p class="muted-text">Click any section to cross-filter the entire dashboard.</p>
+          </div>
+        </div>
+        <div id="sectionsStrip" class="sections-strip"></div>
       </section>
 
       <section class="sp-card chart-card">
         <div class="card-head">
           <div>
             <h2>Traffic Over Time</h2>
-            <p id="chartReadout" class="muted-text">Hover a bar to inspect hourly or daily hits</p>
+            <p id="chartReadout" class="muted-text">Hover or click a bar to inspect and cross-filter that day/hour</p>
           </div>
-          <div class="legend-row">
-            <span class="legend-item"><span class="dot dot-human"></span>Human / Edge Uniques</span>
-            <span class="legend-item"><span class="dot dot-bot"></span>Crawlers / Total Hits</span>
+          <div class="chart-controls-wrap">
+            <div class="seg-group" role="group" aria-label="Chart metric">
+              <button type="button" class="sp-btn seg-btn active" data-chart-mode="split">Humans vs Bots</button>
+              <button type="button" class="sp-btn seg-btn" data-chart-mode="uniques">Uniques</button>
+              <button type="button" class="sp-btn seg-btn" data-chart-mode="bytes">Bandwidth</button>
+            </div>
+            <div class="legend-row">
+              <span class="legend-item"><span class="dot dot-human"></span>Primary</span>
+              <span class="legend-item"><span class="dot dot-bot"></span>Crawlers</span>
+            </div>
           </div>
         </div>
         <div id="chartWrap" class="chart-wrap"></div>
@@ -165,7 +212,7 @@
         <div class="card-head">
           <div>
             <h2>Your Published Blog Articles</h2>
-            <p class="muted-text">All published posts from your Waymark blog feed with live reader views &amp; search engine crawls.</p>
+            <p class="muted-text">Reader views, top sources, and search engine crawls — click Inspect to drill deeper.</p>
           </div>
           <span class="sp-pill" id="blogCountPill">0 published</span>
         </div>
@@ -177,7 +224,7 @@
                 <th>Category</th>
                 <th class="num-col">Views</th>
                 <th class="num-col">Crawls</th>
-                <th>Status</th>
+                <th>Action</th>
               </tr>
             </thead>
             <tbody id="blogArticlesBody"></tbody>
@@ -199,6 +246,7 @@
                   <th>Type</th>
                   <th class="num-col">Humans</th>
                   <th class="num-col">Uniques</th>
+                  <th>Inspect</th>
                 </tr>
               </thead>
               <tbody id="topPagesBody"></tbody>
@@ -216,23 +264,211 @@
       </div>
     </div>
 
+    <div id="tabExplorer" class="tab-panel hidden">
+      <section class="sp-card">
+        <div class="card-head">
+          <div>
+            <h2>Perspective Pivot &amp; Live Drilldown</h2>
+            <p class="muted-text">Slice any article, section, referrer, country, device, or crawler for its own dedicated breakdown.</p>
+          </div>
+          <div class="dist-actions">
+            <button type="button" id="exportJsonBtn" class="sp-btn">Export JSON</button>
+            <button type="button" id="exportCsvBtn" class="sp-btn">Export CSV</button>
+          </div>
+        </div>
+        <div class="seg-group pivot-tabs" role="group" aria-label="Explorer dimension">
+          <button type="button" class="sp-btn seg-btn active" data-pivot="post">Blog Articles</button>
+          <button type="button" class="sp-btn seg-btn" data-pivot="section">Site Sections</button>
+          <button type="button" class="sp-btn seg-btn" data-pivot="referrer">Referrers</button>
+          <button type="button" class="sp-btn seg-btn" data-pivot="country">Countries</button>
+          <button type="button" class="sp-btn seg-btn" data-pivot="device">Devices</button>
+          <button type="button" class="sp-btn seg-btn" data-pivot="crawler">Crawlers</button>
+        </div>
+        <div class="explorer-split">
+          <div id="explorerList" class="explorer-list"></div>
+          <div id="explorerInspector" class="explorer-inspector">
+            <p class="muted-text">Select an item on the left to inspect its traffic trend, referrers, countries, devices, and recent hits.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="sp-card">
+        <div class="card-head">
+          <div>
+            <h2>7 &times; 24 Activity Heatmap (UTC)</h2>
+            <p class="muted-text">Spot when real readers vs crawlers hit the site across days and hours.</p>
+          </div>
+          <div class="seg-group" role="group" aria-label="Heatmap audience">
+            <button type="button" class="sp-btn seg-btn active" data-heat-mode="humans">Humans</button>
+            <button type="button" class="sp-btn seg-btn" data-heat-mode="bots">Bots</button>
+          </div>
+        </div>
+        <div id="heatmapWrap" class="heatmap-wrap"></div>
+      </section>
+    </div>
+
+    <div id="tabAudience" class="tab-panel hidden">
+      <section class="kpi-grid kpi-grid-5" aria-label="Session engagement metrics">
+        <article class="sp-card kpi-card kpi-sky">
+          <span class="kpi-label">Total Sessions</span>
+          <strong id="kpiSessions" class="kpi-val">0</strong>
+          <span class="kpi-sub">30-min inactivity gap</span>
+        </article>
+        <article class="sp-card kpi-card kpi-amber">
+          <span class="kpi-label">Bounce Rate</span>
+          <strong id="kpiBounce" class="kpi-val">0%</strong>
+          <span class="kpi-sub">Single-page sessions</span>
+        </article>
+        <article class="sp-card kpi-card kpi-emerald">
+          <span class="kpi-label">Pages / Session</span>
+          <strong id="kpiPagesPerSess" class="kpi-val">0</strong>
+          <span class="kpi-sub">Human depth average</span>
+        </article>
+        <article class="sp-card kpi-card kpi-indigo">
+          <span class="kpi-label">Avg Duration</span>
+          <strong id="kpiAvgDur" class="kpi-val">0s</strong>
+          <span class="kpi-sub">Between first &amp; last hit</span>
+        </article>
+        <article class="sp-card kpi-card kpi-teal">
+          <span class="kpi-label">Returning Visitors</span>
+          <strong id="kpiReturning" class="kpi-val">0</strong>
+          <span class="kpi-sub">2+ separate sessions</span>
+        </article>
+      </section>
+
+      <div class="two-col">
+        <section class="sp-card">
+          <div class="card-head">
+            <h2>Acquisition Channels</h2>
+            <span class="sp-pill" id="channelCountPill">0 channels</span>
+          </div>
+          <div id="channelsList" class="bar-list"></div>
+        </section>
+
+        <section class="sp-card">
+          <div class="card-head">
+            <h2>Session Depth Distribution</h2>
+            <span class="sp-pill" id="multiPagePill">0 multi-page</span>
+          </div>
+          <div id="depthList" class="bar-list"></div>
+        </section>
+      </div>
+
+      <div class="three-col">
+        <section class="sp-card">
+          <div class="card-head"><h2>Device Types</h2></div>
+          <div id="deviceTypesList" class="bar-list"></div>
+        </section>
+        <section class="sp-card">
+          <div class="card-head"><h2>Browsers</h2></div>
+          <div id="browsersList" class="bar-list"></div>
+        </section>
+        <section class="sp-card">
+          <div class="card-head"><h2>Operating Systems</h2></div>
+          <div id="osList" class="bar-list"></div>
+        </section>
+      </div>
+
+      <div class="two-col">
+        <section class="sp-card">
+          <div class="card-head">
+            <h2>Top Landing Pages</h2>
+          </div>
+          <div id="landingPagesList" class="bar-list"></div>
+        </section>
+
+        <section class="sp-card">
+          <div class="card-head">
+            <h2>Top Navigation Flows (From &rarr; To)</h2>
+          </div>
+          <div id="transitionsList" class="flow-list"></div>
+        </section>
+      </div>
+    </div>
+
+    <div id="tabHealth" class="tab-panel hidden">
+      <div class="two-col">
+        <section class="sp-card">
+          <div class="card-head">
+            <div>
+              <h2>Ingress &amp; Edge Hygiene</h2>
+              <p class="muted-text">Separate real domain visitors from direct-IP scanners hitting your origin.</p>
+            </div>
+            <button type="button" id="filterCleanDomainBtn" class="sp-btn sp-btn-primary">Domain Only</button>
+          </div>
+          <div id="ingressList" class="bar-list"></div>
+        </section>
+
+        <section class="sp-card">
+          <div class="card-head">
+            <div>
+              <h2>Bandwidth by Section</h2>
+              <p id="mediaRangeMeta" class="muted-text">Media 206 streaming activity</p>
+            </div>
+          </div>
+          <div id="bandwidthSectionList" class="bar-list"></div>
+        </section>
+      </div>
+
+      <div class="two-col">
+        <section class="sp-card">
+          <div class="card-head">
+            <h2>HTTP Status Groups</h2>
+            <span class="sp-pill">Click to filter</span>
+          </div>
+          <div id="statusGroupsList" class="bar-list"></div>
+        </section>
+
+        <section class="sp-card">
+          <div class="card-head">
+            <h2>Top HTTP Status Codes</h2>
+          </div>
+          <div id="statusCodesList" class="bar-list"></div>
+        </section>
+      </div>
+
+      <section class="sp-card">
+        <div class="card-head">
+          <div>
+            <h2>Top 4xx / 5xx Error Paths</h2>
+            <p class="muted-text">Distinguishes automated vulnerability probes from real broken links.</p>
+          </div>
+          <span class="sp-pill" id="errorsCountPill">0 errors</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Path</th>
+                <th>Classification</th>
+                <th class="num-col">Status</th>
+                <th class="num-col">Hits</th>
+              </tr>
+            </thead>
+            <tbody id="topErrorsBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
     <div id="tabActivity" class="tab-panel hidden">
       <section class="sp-card">
         <div class="card-head">
           <div>
             <h2>Recent Visitor &amp; Crawler Activity</h2>
-            <p class="muted-text">Real-time tail from nginx Cloudflare visitor headers (IPs anonymized).</p>
+            <p class="muted-text">Latest 100 matching hits (IPs anonymized) — click any row to inspect that page.</p>
           </div>
           <span class="sp-pill" id="recentUpdatedPill">Loading&hellip;</span>
         </div>
         <div class="table-wrap">
-          <table class="data-table">
+          <table class="data-table activity-table">
             <thead>
               <tr>
                 <th>Time</th>
                 <th>Page / Article</th>
                 <th>Country</th>
                 <th>Source / Crawler</th>
+                <th>Device</th>
                 <th>Type</th>
                 <th class="num-col">Status</th>
               </tr>
@@ -244,6 +480,20 @@
     </div>
 
     <div id="tabDistribution" class="tab-panel hidden">
+      <section class="sp-card" id="tier1StatusCard">
+        <div class="card-head">
+          <div>
+            <h2>Connected Tier 1 Social Platforms</h2>
+            <p class="muted-text">Automated cross-posting status backed by Waymark Vault and promotion ledger.</p>
+          </div>
+          <div class="dist-actions">
+            <a id="checklistSheetLink" class="sp-btn hidden" href="#" target="_blank" rel="noopener">Setup Checklist &nearr;</a>
+            <a id="workbenchSheetLink" class="sp-btn hidden" href="#" target="_blank" rel="noopener">Content Workbench &nearr;</a>
+          </div>
+        </div>
+        <div id="tier1Grid" class="platform-grid"></div>
+      </section>
+
       <section class="sp-card" id="launchShareCard">
         <div class="card-head">
           <div>
@@ -278,6 +528,21 @@
       </section>
     </div>
   </main>
+
+  <div id="drilldownBackdrop" class="drawer-backdrop hidden"></div>
+  <aside id="drilldownDrawer" class="sp-drawer hidden" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+    <div class="drawer-head">
+      <div>
+        <span id="drawerTypePill" class="sp-badge badge-post">Drilldown</span>
+        <h2 id="drawerTitle">Details</h2>
+      </div>
+      <div class="dist-actions">
+        <button type="button" id="drawerApplySliceBtn" class="sp-btn sp-btn-primary">Filter Dashboard</button>
+        <button type="button" id="drawerCloseBtn" class="sp-btn">Close</button>
+      </div>
+    </div>
+    <div id="drawerBody" class="drawer-body"></div>
+  </aside>
 
   <script src="./shared-ui/dom.js"></script>
   <script src="./app.js"></script>

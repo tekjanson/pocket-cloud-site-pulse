@@ -6,7 +6,14 @@ const os = require("node:os");
 const path = require("node:path");
 const { describe, it } = require("node:test");
 
-const { parseOriginLogs, classifyAgent, classifyReferer } = require("../lib/origin-logs");
+const {
+  parseOriginLogs,
+  buildDrilldown,
+  classifyAgent,
+  classifyDevice,
+  classifyReferer,
+  classifyIngress,
+} = require("../lib/origin-logs");
 const { fetchCloudflareAnalytics } = require("../lib/cloudflare");
 const {
   getDistributionDirectory,
@@ -67,6 +74,95 @@ describe("site-pulse origin log analytics", () => {
     assert.ok(parsed.crawlers.some((c) => c.name === "Googlebot" && c.hits === 1));
     assert.equal(classifyAgent("Mozilla/5.0 Applebot/0.1").botName, "Applebot");
     assert.equal(classifyReferer("https://news.ycombinator.com/item?id=1"), "Hacker News");
+    assert.equal(classifyReferer("https://bsky.app/profile/example.bsky.social"), "Bluesky");
+    assert.equal(classifyAgent("ChatGPT-User/1.0").botName, "AI Bot (OpenAI)");
+    assert.equal(classifyAgent("ClaudeBot/1.0").botName, "AI Bot (Anthropic)");
+    assert.equal(classifyDevice("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile Safari/604.1").deviceType, "Mobile");
+    assert.equal(classifyIngress("198.51.100.99", "example.com"), "direct-ip");
+    assert.equal(classifyIngress("example.com", "example.com"), "domain");
+  });
+
+  it("computes multi-perspective deltas, sessions, heatmap, ingress hygiene, cross-filters, and drilldowns", () => {
+    const now = new Date("2026-12-29T16:00:00Z");
+    const sample = [
+      // Prior 24h period (for delta comparison)
+      "2026-12-28T10:00:00+00:00|US|198.51.100.1|172.16.0.1|200|12000|GET|example.com/|-|Mozilla/5.0 Chrome/130.0",
+      // Current 24h period: returning visitor journey (home -> blog -> game)
+      "2026-12-29T12:00:00+00:00|US|198.51.100.1|172.16.0.1|200|12000|GET|example.com/|https://bsky.app/|Mozilla/5.0 (X11; Linux x86_64) Chrome/130.0",
+      "2026-12-29T12:04:00+00:00|US|198.51.100.1|172.16.0.1|200|18000|GET|example.com/waymark/public/10E2JZM/post/kg123456789012345678|https://example.com/|Mozilla/5.0 (X11; Linux x86_64) Chrome/130.0",
+      "2026-12-29T12:09:00+00:00|US|198.51.100.1|172.16.0.1|200|24000|GET|example.com/blink-the-end/|https://example.com/|Mozilla/5.0 (X11; Linux x86_64) Chrome/130.0",
+      // Media 206 stream
+      "2026-12-29T12:10:00+00:00|US|198.51.100.1|172.16.0.1|206|512000|GET|example.com/blink-the-end/assets/cutscenes/intro.mp4|https://example.com/blink-the-end/|Mozilla/5.0 (X11; Linux x86_64) Chrome/130.0",
+      // Mobile visitor from DE
+      "2026-12-29T13:00:00+00:00|DE|198.51.100.2|172.16.0.1|200|15000|GET|example.com/blink-the-end/|https://news.ycombinator.com/|Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148 Safari/604.1",
+      // Direct IP scanner probe
+      "2026-12-29T14:00:00+00:00|NL|203.0.113.5|172.16.0.1|404|146|GET|198.51.100.99/.env.bak|-|Mozilla/5.0 Chrome/130.0",
+      // AI bot
+      "2026-12-29T14:30:00+00:00|US|203.0.113.8|172.16.0.1|200|18000|GET|example.com/waymark/public/10E2JZM/post/kg123456789012345678|-|ChatGPT-User/1.0",
+    ].join("\n");
+
+    const titleMap = { kg123456789012345678: "Blink KG Deep Dive" };
+    const blogPosts = [{
+      docId: "kg123456789012345678",
+      title: "Blink KG Deep Dive",
+      url: "https://example.com/waymark/public/10E2JZM/post/kg123456789012345678",
+      path: "/waymark/public/10E2JZM/post/kg123456789012345678",
+      category: "Game Dev & Knowledge Graph",
+      hasContent: true,
+    }];
+
+    const parsed = parseOriginLogs({
+      logText: sample,
+      range: "24h",
+      siteDomain: "example.com",
+      titleMap,
+      blogPosts,
+      now,
+    });
+
+    assert.equal(parsed.summary.humanViews, 4);
+    assert.equal(parsed.comparison.prevHumanViews, 1);
+    assert.equal(parsed.comparison.deltas.humanViewsPct, 300);
+    assert.equal(parsed.sessions.totalSessions, 2);
+    assert.equal(parsed.sessions.bounceRatePct, 50);
+    assert.equal(parsed.sessions.transitions.length, 2);
+    assert.equal(parsed.heatmap.days.length, 7);
+    assert.equal(parsed.heatmap.humans.length, 7);
+    assert.equal(parsed.heatmap.humans[0].length, 24);
+    assert.ok(parsed.health.mediaRangeHits >= 1);
+    assert.ok(parsed.health.ingress.some((i) => i.id === "direct-ip" && i.requests === 1));
+    assert.ok(parsed.health.topErrors.some((e) => e.path === "/.env.bak" && e.isScanner));
+    assert.ok(parsed.sections.some((s) => s.id === "game" && s.humanViews === 2));
+    assert.ok(parsed.channels.some((c) => c.channel === "Social & Communities" && c.count === 2));
+    assert.equal(parsed.blogArticles[0].topReferrers.length, 1);
+
+    // Cross-filter to Germany + canonical domain
+    const filtered = parseOriginLogs({
+      logText: sample,
+      range: "24h",
+      siteDomain: "example.com",
+      titleMap,
+      blogPosts,
+      slice: { country: "DE", ingress: "domain" },
+      now,
+    });
+    assert.equal(filtered.summary.humanViews, 1);
+    assert.equal(filtered.countries[0].code, "DE");
+
+    // Drilldown for section=game
+    const dd = buildDrilldown({
+      logText: sample,
+      type: "section",
+      value: "game",
+      range: "24h",
+      siteDomain: "example.com",
+      titleMap,
+      blogPosts,
+      now,
+    });
+    assert.equal(dd.summary.humanViews, 2);
+    assert.equal(dd.label, "Blink the End");
+    assert.ok(dd.referrers.some((r) => r.source === "Hacker News"));
   });
 });
 
@@ -160,7 +256,7 @@ describe("site-pulse HTTP server & syndication", () => {
       ledgerPath: path.join(tmpDir, "ledger.json"),
       getTier1Status: async () => ({
         platforms: {
-          bluesky: { connected: true, source: "vault", identity: "swiftirons.bsky.social", postedCount: 2 },
+          bluesky: { connected: true, source: "vault", identity: "example.bsky.social", postedCount: 2 },
           devto: { connected: false, source: null, identity: "", postedCount: 0 },
           hashnode: { connected: false, source: null, identity: "", postedCount: 0 },
         },
@@ -184,6 +280,14 @@ describe("site-pulse HTTP server & syndication", () => {
       assert.equal(ov.ok, true);
       assert.equal(ov.config.cfTokenMask, "••••ef99");
       assert.equal(ov.origin.summary.humanViews, 1);
+      assert.ok(ov.origin.comparison);
+      assert.ok(ov.origin.heatmap);
+      assert.ok(ov.origin.sessions);
+      assert.ok(ov.origin.health);
+
+      const dd = await (await fetch(`${base}/api/drilldown?type=country&value=US&range=24h`)).json();
+      assert.equal(dd.ok, true);
+      assert.equal(dd.drilldown.summary.humanViews, 1);
 
       const syn = await (await fetch(`${base}/api/syndication`)).json();
       assert.equal(syn.ok, true);

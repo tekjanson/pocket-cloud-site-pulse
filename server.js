@@ -8,7 +8,7 @@ const path = require("path");
 const { loadShared } = require("./lib/shared-loader");
 const { loadConfig, getPublicConfig, saveConfig } = require("./lib/config-store");
 const { fetchCloudflareAnalytics } = require("./lib/cloudflare");
-const { parseOriginLogs, fetchBlogCatalog } = require("./lib/origin-logs");
+const { parseOriginLogs, buildDrilldown, fetchBlogCatalog } = require("./lib/origin-logs");
 const { getDistributionDirectory, broadcastSyndication, readBlogOpsSummary } = require("./lib/syndication");
 
 let optionalGetTier1Status = null;
@@ -153,6 +153,17 @@ function createSitePulseApp(opts = {}) {
           ? urlObj.searchParams.get("filter")
           : "all";
         const zoneParam = urlObj.searchParams.get("zone") || "";
+        const slice = {
+          section: urlObj.searchParams.get("section") || "",
+          country: urlObj.searchParams.get("country") || "",
+          referrer: urlObj.searchParams.get("referrer") || "",
+          path: urlObj.searchParams.get("path") || "",
+          device: urlObj.searchParams.get("device") || "",
+          statusGroup: urlObj.searchParams.get("statusGroup") || "",
+          ingress: urlObj.searchParams.get("ingress") || "",
+          bucket: urlObj.searchParams.get("bucket") || "",
+          q: urlObj.searchParams.get("q") || "",
+        };
         const cfg = loadConfig(cfgOpts());
 
         const [catalog, cloudflare] = await Promise.all([
@@ -174,6 +185,7 @@ function createSitePulseApp(opts = {}) {
           siteDomain: cfg.siteDomain,
           titleMap: catalog.titleMap,
           blogPosts: catalog.posts,
+          slice,
         });
 
         return appKit.sendJson(res, 200, {
@@ -185,6 +197,37 @@ function createSitePulseApp(opts = {}) {
           cloudflare,
           origin,
         }, { req });
+      }
+
+      if (p === "/api/drilldown" && req.method === "GET") {
+        const range = ["24h", "7d", "30d"].includes(urlObj.searchParams.get("range"))
+          ? urlObj.searchParams.get("range")
+          : "7d";
+        const filter = ["all", "human", "bot"].includes(urlObj.searchParams.get("filter"))
+          ? urlObj.searchParams.get("filter")
+          : "all";
+        const allowedTypes = ["post", "page", "country", "referrer", "section", "device", "crawler"];
+        const type = allowedTypes.includes(urlObj.searchParams.get("type"))
+          ? urlObj.searchParams.get("type")
+          : "section";
+        const value = urlObj.searchParams.get("value") || "";
+        const ingress = urlObj.searchParams.get("ingress") || "";
+        const cfg = loadConfig(cfgOpts());
+        const catalog = opts.titleMap
+          ? { titleMap: opts.titleMap, posts: opts.blogPosts || [] }
+          : await fetchBlogCatalog(cfg.blogFeedUrl, fetchFn);
+        const drilldown = buildDrilldown({
+          logPath: opts.logPath !== undefined ? opts.logPath : cfg.nginxLogPath,
+          type,
+          value,
+          range,
+          filter,
+          ingress,
+          siteDomain: cfg.siteDomain,
+          titleMap: catalog.titleMap,
+          blogPosts: catalog.posts,
+        });
+        return appKit.sendJson(res, 200, { ok: true, type, value, range, drilldown }, { req });
       }
 
       if (p === "/api/syndication" && req.method === "GET") {

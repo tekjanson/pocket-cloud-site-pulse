@@ -1,6 +1,6 @@
 {
   "name": "site-pulse",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "private": false,
   "description": "Website traffic, Cloudflare GraphQL analytics, visitor origins & multi-platform blog syndication dashboard",
   "main": "server.js",
